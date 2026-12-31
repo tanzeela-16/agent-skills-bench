@@ -227,3 +227,5 @@ __marimo__/
 results/cache/
 review.txt
 .env
+
+datasets/primevul_sample.jsonl

@@ -1,13 +1,15 @@
 import os, re, json, time, hashlib
 from openai import OpenAI
+from graders import score
 
 client = OpenAI(
     api_key=os.environ["GROQ_API_KEY"],
     base_url="https://api.groq.com/openai/v1",
 )
 
-MODELS = ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]  # confirm names in your console
+MODELS = ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]
 FORMAT = 'Return ONLY JSON: {"vulnerable": true or false}'
+DATA = "datasets/primevul_sample.jsonl"
 CACHE_DIR = "results/cache"
 os.makedirs(CACHE_DIR, exist_ok=True)
 
@@ -25,7 +27,7 @@ def call(system, code, model, retries=6):
                           {"role": "user", "content": code}],
             )
             out = r.choices[0].message.content or ""
-            if out.strip():  # never cache empty answers
+            if out.strip():
                 open(path, "w", encoding="utf-8").write(out)
             time.sleep(1)
             return out
@@ -40,39 +42,24 @@ def call(system, code, model, retries=6):
 def parse(output):
     m = re.search(r"\{.*?\}", output, re.S)
     try:
-        return bool(json.loads(m.group(0))["vulnerable"]), False
+        return bool(json.loads(m.group(0))["vulnerable"])
     except Exception:
-        return False, True  # parse error
+        return None
 
 def evaluate(rows, model, skill_text=None):
     system = f"You are a code security reviewer. {FORMAT}"
     if skill_text:
         system += "\n\n" + skill_text
-    tp = fp = tn = fn = errs = 0
-    for r in rows:
-        pred, err = parse(call(system, r["code"], model))
-        errs += err
-        if r["vulnerable"] and pred: tp += 1
-        elif r["vulnerable"] and not pred: fn += 1
-        elif not r["vulnerable"] and pred: fp += 1
-        else: tn += 1
-    n = len(rows)
-    return {
-        "model": model, "skill": bool(skill_text),
-        "accuracy": (tp + tn) / n,
-        "precision": tp / (tp + fp) if tp + fp else 0,
-        "recall": tp / (tp + fn) if tp + fn else 0,
-        "parse_error_rate": errs / n,
-        "tp": tp, "fp": fp, "tn": tn, "fn": fn,
-    }
+    preds = [parse(call(system, r["code"], model)) for r in rows]
+    return {"model": model, "skill": bool(skill_text), **score(rows, preds)}
 
 if __name__ == "__main__":
-    rows = [json.loads(l) for l in open("datasets/security_audit.jsonl", encoding="utf-8")]
+    rows = [json.loads(l) for l in open(DATA, encoding="utf-8")]
     skill = open("skills/security-audit/SKILL.md", encoding="utf-8").read()
     results = []
     for m in MODELS:
         for s in (None, skill):
             res = evaluate(rows, m, s)
-            print(res)
+            print({k: (round(v, 3) if isinstance(v, float) else v) for k, v in res.items()})
             results.append(res)
     json.dump(results, open("results/results.json", "w"), indent=2)

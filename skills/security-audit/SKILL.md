@@ -1,14 +1,19 @@
 ---
 name: security-audit
-description: Decide whether a code snippet contains a security vulnerability
+description: Decide whether a C/C++ function contains a security vulnerability
 ---
-# Security Audit
-Check the code for: SQL injection, command injection, hardcoded secrets,
-path traversal, insecure deserialization, unsafe eval/exec, weak crypto,
-missing input validation, and unsafe use of user-controlled data.
+# Security Audit (C/C++)
 
-Rules:
-- Only report a vulnerability if user-controlled or untrusted data
-  actually reaches a dangerous operation.
-- Parameterized queries, input validation, and safe APIs are NOT vulnerabilities.
-- When unsure, prefer "false" over a speculative flag.
+Look for memory-safety and input-handling flaws: out-of-bounds read/write,
+buffer overflow, use-after-free, double free, NULL pointer dereference,
+integer overflow/underflow feeding a size, index or allocation, uninitialized
+memory, format-string bugs, and missing length or bounds validation.
+
+Method:
+1. Find where externally influenced values (arguments, lengths, parsed fields)
+   reach a memory access, allocation, copy, or free.
+2. Check whether a bounds check, size check, NULL check, or ownership rule
+   guards that path. Risky-looking code that is correctly guarded is NOT a vulnerability.
+3. Judge only the function shown. Do not assume bugs in code you cannot see.
+4. Report vulnerable only if you can point to a specific unsafe path.
+   If you cannot, answer false.
