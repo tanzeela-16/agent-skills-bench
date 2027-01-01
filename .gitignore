@@ -229,3 +229,4 @@ review.txt
 .env
 
 datasets/primevul_sample.jsonl
+datasets/primevul_*.jsonl

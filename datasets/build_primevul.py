@@ -20,17 +20,21 @@ for g in groups.values():
         pairs.append((v[0], b[0]))
 
 print(len(pairs), "short complete pairs available")
-chosen = random.sample(pairs, min(20, len(pairs)))
+random.shuffle(pairs)
+test_pairs, dev_pairs = pairs[:40], pairs[40:70]
 
-out = []
-for pid, (v, b) in enumerate(chosen):
-    for r in (v, b):
-        out.append({"id": len(out), "pair_id": pid, "code": r["func"],
-                    "vulnerable": bool(r["target"]), "project": r["project"],
-                    "cve": r.get("cve"), "cwe": r.get("cwe")})
-random.shuffle(out)
+def dump(chosen, path):
+    out = []
+    for pid, (v, b) in enumerate(chosen):
+        for r in (v, b):
+            out.append({"id": len(out), "pair_id": pid, "code": r["func"],
+                        "vulnerable": bool(r["target"]), "project": r["project"],
+                        "cve": r.get("cve"), "cwe": r.get("cwe")})
+    random.shuffle(out)
+    with open(path, "w", encoding="utf-8") as f:
+        for r in out:
+            f.write(json.dumps(r) + "\n")
+    print("Wrote", len(out), "samples to", path)
 
-with open("datasets/primevul_sample.jsonl", "w", encoding="utf-8") as f:
-    for r in out:
-        f.write(json.dumps(r) + "\n")
-print("Wrote", len(out), "samples")
+dump(test_pairs, "datasets/primevul_test.jsonl")
+dump(dev_pairs, "datasets/primevul_dev.jsonl")

@@ -7,9 +7,9 @@ client = OpenAI(
     base_url="https://api.groq.com/openai/v1",
 )
 
-MODELS = ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]
+MODELS = ["openai/gpt-oss-120b"]
 FORMAT = 'Return ONLY JSON: {"vulnerable": true or false}'
-DATA = "datasets/primevul_sample.jsonl"
+DATA = "datasets/primevul_test.jsonl"
 CACHE_DIR = "results/cache"
 os.makedirs(CACHE_DIR, exist_ok=True)
 
@@ -35,6 +35,8 @@ def call(system, code, model, retries=6):
             msg = str(e)
             if "404" in msg or "401" in msg or "model_decommissioned" in msg:
                 raise SystemExit(f"Fatal error (check model name or API key): {msg}")
+            if "requests per day" in msg or "(RPD)" in msg:
+                raise SystemExit("Daily request quota reached. Progress is cached; rerun later or tomorrow.")
             print(f"retry {attempt+1}: {msg}")
             time.sleep(2 ** attempt)
     raise RuntimeError("Request failed after retries")
