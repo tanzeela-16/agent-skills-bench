@@ -7,11 +7,16 @@ client = OpenAI(
     base_url="https://api.groq.com/openai/v1",
 )
 
-MODELS = ["openai/gpt-oss-120b"]
+MODELS = ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]
 FORMAT = 'Return ONLY JSON: {"vulnerable": true or false}'
 DATA = "datasets/primevul_test.jsonl"
 CACHE_DIR = "results/cache"
 os.makedirs(CACHE_DIR, exist_ok=True)
+
+
+class QuotaReached(Exception):
+    pass
+
 
 def call(system, code, model, retries=6):
     key = hashlib.sha256(f"{model}|{system}|{code}".encode()).hexdigest()
@@ -36,10 +41,11 @@ def call(system, code, model, retries=6):
             if "404" in msg or "401" in msg or "model_decommissioned" in msg:
                 raise SystemExit(f"Fatal error (check model name or API key): {msg}")
             if "requests per day" in msg or "(RPD)" in msg:
-                raise SystemExit("Daily request quota reached. Progress is cached; rerun later or tomorrow.")
+                raise QuotaReached(msg)
             print(f"retry {attempt+1}: {msg}")
             time.sleep(2 ** attempt)
     raise RuntimeError("Request failed after retries")
+
 
 def parse(output):
     m = re.search(r"\{.*?\}", output, re.S)
@@ -48,20 +54,40 @@ def parse(output):
     except Exception:
         return None
 
+
 def evaluate(rows, model, skill_text=None):
     system = f"You are a code security reviewer. {FORMAT}"
     if skill_text:
         system += "\n\n" + skill_text
     preds = [parse(call(system, r["code"], model)) for r in rows]
-    return {"model": model, "skill": bool(skill_text), **score(rows, preds)}
+    return {"model": model, "skill": bool(skill_text), **score(rows, preds), "preds": preds}
+
+
+def save(rows, runs):
+    os.makedirs("results", exist_ok=True)
+    meta = {
+        "data": DATA,
+        "labels": [r["vulnerable"] for r in rows],
+        "pair_ids": [r["pair_id"] for r in rows],
+    }
+    with open("results/results.json", "w", encoding="utf-8") as f:
+        json.dump({"meta": meta, "runs": runs}, f, indent=1)
+
 
 if __name__ == "__main__":
     rows = [json.loads(l) for l in open(DATA, encoding="utf-8")]
     skill = open("skills/security-audit/SKILL.md", encoding="utf-8").read()
-    results = []
+    runs = []
     for m in MODELS:
         for s in (None, skill):
-            res = evaluate(rows, m, s)
-            print({k: (round(v, 3) if isinstance(v, float) else v) for k, v in res.items()})
-            results.append(res)
-    json.dump(results, open("results/results.json", "w"), indent=2)
+            tag = f"{m} | {'skill' if s else 'baseline'}"
+            try:
+                res = evaluate(rows, m, s)
+            except QuotaReached:
+                print(f"SKIPPED (daily quota reached, rerun later): {tag}")
+                continue
+            print(tag, {k: (round(v, 3) if isinstance(v, float) else v)
+                        for k, v in res.items() if k != "preds"})
+            runs.append(res)
+            save(rows, runs)
+    print(f"\nDone: {len(runs)} of {len(MODELS) * 2} conditions complete.")
