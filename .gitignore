@@ -230,3 +230,4 @@ review.txt
 
 datasets/primevul_sample.jsonl
 datasets/primevul_*.jsonl
+datasets/shop.db
