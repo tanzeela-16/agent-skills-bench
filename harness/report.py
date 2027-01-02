@@ -3,11 +3,15 @@ import numpy as np
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import sys
+
+NAME = sys.argv[1] if len(sys.argv) > 1 else "test"
+SUFFIX = "" if NAME == "test" else f"_{NAME}"
 
 N_BOOT = 5000
 rng = np.random.default_rng(0)
 
-data = json.load(open("results/results.json", encoding="utf-8"))
+data = json.load(open(f"results/results{SUFFIX}.json", encoding="utf-8"))
 meta, runs = data["meta"], data["runs"]
 labels, pair_ids = meta["labels"], meta["pair_ids"]
 
@@ -92,7 +96,7 @@ for m in models:
 
 text = "\n".join(lines)
 print(text)
-open("results/summary.md", "w", encoding="utf-8").write(text + "\n")
+open(f"results/summary{SUFFIX}.md", "w", encoding="utf-8").write(text + "\n")
 
 # Chart
 fig, axes = plt.subplots(1, 2, figsize=(11, 4.8))
@@ -124,7 +128,7 @@ for ax, key, title, chance in (
     ax.set_ylim(0, 1)
     ax.set_title(title, fontsize=10)
     ax.legend(fontsize=8, loc="upper right")
-fig.suptitle(f"security-audit skill on PrimeVul paired test ({P} pairs); bars show 95% bootstrap CI")
+fig.suptitle(f"security-audit skill on the {NAME} set ({P} pairs); bars show 95% bootstrap CI")
 fig.tight_layout()
-fig.savefig("results/chart.png", dpi=150)
+fig.savefig(f"results/chart{SUFFIX}.png", dpi=150)
 print("\nSaved results/chart.png and results/summary.md")

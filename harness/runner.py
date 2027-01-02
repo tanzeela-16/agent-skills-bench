@@ -1,6 +1,7 @@
 import os, re, json, time, hashlib
 from openai import OpenAI
 from graders import score
+import sys
 
 client = OpenAI(
     api_key=os.environ["GROQ_API_KEY"],
@@ -9,7 +10,11 @@ client = OpenAI(
 
 MODELS = ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]
 FORMAT = 'Return ONLY JSON: {"vulnerable": true or false}'
-DATA = "datasets/primevul_test.jsonl"
+DATASETS = {"test": "datasets/primevul_test.jsonl",
+            "calibration": "datasets/calibration.jsonl"}
+NAME = sys.argv[1] if len(sys.argv) > 1 else "test"
+DATA = DATASETS[NAME]
+RESULTS = "results/results.json" if NAME == "test" else f"results/results_{NAME}.json"
 CACHE_DIR = "results/cache"
 os.makedirs(CACHE_DIR, exist_ok=True)
 
@@ -70,7 +75,7 @@ def save(rows, runs):
         "labels": [r["vulnerable"] for r in rows],
         "pair_ids": [r["pair_id"] for r in rows],
     }
-    with open("results/results.json", "w", encoding="utf-8") as f:
+    with open(RESULTS, "w", encoding="utf-8") as f:
         json.dump({"meta": meta, "runs": runs}, f, indent=1)
 
 
